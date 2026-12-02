@@ -1,6 +1,10 @@
 # HexCiv Mini: 10-Turn Siege
 
-A lightweight Unity WebGL tactical hex-siege mini-game derived from [HexCiv](https://my-web-app-b67f4.web.app/shop/hexciv).
+A lightweight Unity WebGL tactical hex-siege mini-game derived from [HexCiv](https://my-web-app-b67f4.web.app/shop/hexciv?utm_source=github&utm_campaign=hexciv_mini_launch).
+
+## Play Now (Free Browser WebGL)
+- **Play directly in browser**: https://kanta13jp1.github.io/HexCivMini/
+- **Full Windows 64-bit 4X edition (`HexCiv`)**: https://my-web-app-b67f4.web.app/shop/hexciv?utm_source=github&utm_campaign=hexciv_mini_launch
 
 ## Features
 - 3 handcrafted hex siege stages (`River Crossing`, `Twin Citadels`, `Siege of Uruk`)
