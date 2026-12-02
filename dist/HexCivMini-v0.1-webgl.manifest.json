@@ -1,0 +1,12 @@
+{
+  "gameId": "hexciv-mini-10-turn-siege",
+  "version": "0.1",
+  "unityVersion": "2022.3.29f1",
+  "platform": "WebGL",
+  "archiveFile": "HexCivMini-v0.1-webgl.zip",
+  "archiveSizeBytes": 14244305,
+  "archiveSha256": "2c05d31d88f9663fa96b4685c14cd17d9d741e7b12e50cd92a367ea51e87f73d",
+  "fileCount": 17,
+  "uncompressedTotalBytes": 14412419,
+  "builtAtUtc": "2026-12-02T03:07:33.846784Z"
+}

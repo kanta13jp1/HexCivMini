@@ -1,0 +1,248 @@
+using System;
+using System.IO;
+using HexCivMini.Core;
+using HexCivMini.Runtime;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public static class HexCivMiniBuilder
+{
+    private const string ScenePath = "Assets/Scenes/Main.unity";
+    private const string WebGLOutDir = "Build/WebGL";
+
+    public static void RunCoreTests()
+    {
+        try
+        {
+            RunCoreTestsInternal();
+            Debug.Log("[CORE_TESTS_OK] 12/12 PASSED");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[CORE_TESTS_FAILED] {ex}");
+            if (Application.isBatchMode) EditorApplication.Exit(1);
+            else throw;
+        }
+    }
+
+    public static void PerformWebGLBuild()
+    {
+        try
+        {
+            RunCoreTestsInternal();
+            BuildMainScene();
+            ApplyWebGLSettings();
+
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+            {
+                EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
+            }
+
+            Directory.CreateDirectory(WebGLOutDir);
+            var opts = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = WebGLOutDir,
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None,
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(opts);
+            if (report.summary.result != BuildResult.Succeeded)
+            {
+                Debug.LogError($"[WEBGL_BUILD_FAILED] result={report.summary.result} errors={report.summary.totalErrors}");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+            Debug.Log($"[WEBGL_BUILD_OK] totalSize={report.summary.totalSize} output={Path.GetFullPath(WebGLOutDir)}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[WEBGL_BUILD_FAILED] {ex}");
+            if (Application.isBatchMode) EditorApplication.Exit(1);
+            else throw;
+        }
+    }
+
+    public static void BuildMainScene()
+    {
+        Directory.CreateDirectory("Assets/Scenes");
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var root = new GameObject("HexCivMiniController");
+        root.AddComponent<HexCivMiniController>();
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        AssetDatabase.SaveAssets();
+        Debug.Log($"[SCENE_OK] Saved {ScenePath}");
+    }
+
+    public static void ApplyWebGLSettings()
+    {
+        EnsureAlwaysIncludedShaders();
+
+        PlayerSettings.productName = "HexCiv Mini";
+        PlayerSettings.companyName = "JibunInc";
+        PlayerSettings.runInBackground = true;
+        PlayerSettings.defaultWebScreenWidth = 960;
+        PlayerSettings.defaultWebScreenHeight = 600;
+        PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+        PlayerSettings.WebGL.decompressionFallback = true;
+        PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
+        PlayerSettings.stripEngineCode = true;
+        PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.WebGL, ManagedStrippingLevel.Medium);
+        PlayerSettings.WebGL.template = "APPLICATION:Default";
+        AssetDatabase.SaveAssets();
+    }
+
+    private static void EnsureAlwaysIncludedShaders()
+    {
+        var graphicsAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset");
+        var graphicsAsset = graphicsAssets != null && graphicsAssets.Length > 0 ? graphicsAssets[0] : null;
+        if (graphicsAsset == null) return;
+        var so = new SerializedObject(graphicsAsset);
+        var prop = so.FindProperty("m_AlwaysIncludedShaders");
+        if (prop == null || !prop.isArray) return;
+
+        string[] required = { "Standard", "Unlit/Color", "Sprites/Default", "UI/Default" };
+        foreach (string sName in required)
+        {
+            Shader s = Shader.Find(sName);
+            if (s == null) continue;
+            bool exists = false;
+            for (int i = 0; i < prop.arraySize; i++)
+            {
+                if (prop.GetArrayElementAtIndex(i).objectReferenceValue == s)
+                {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists)
+            {
+                int idx = prop.arraySize;
+                prop.InsertArrayElementAtIndex(idx);
+                prop.GetArrayElementAtIndex(idx).objectReferenceValue = s;
+            }
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void AssertTrue(bool cond, string msg)
+    {
+        if (!cond) throw new Exception("Assertion failed: " + msg);
+    }
+
+    private static void RunCoreTestsInternal()
+    {
+        // 1. All 3 stages load cleanly
+        var engine = new SiegeGameEngine();
+        for (int i = 0; i < SiegeGameEngine.StageCount; i++)
+        {
+            engine.LoadStage(i);
+            AssertTrue(engine.Tiles.Count == 35, $"Stage {i} tile count == 35");
+            AssertTrue(engine.CountAlive(Faction.Player) >= 3, $"Stage {i} player units >= 3");
+            AssertTrue(engine.CountAlive(Faction.Enemy) >= 3, $"Stage {i} enemy units >= 3");
+            AssertTrue(engine.Outcome == GameOutcome.Ongoing, $"Stage {i} ongoing");
+        }
+
+        // 2. Hex distance & offset conversion
+        AssertTrue(HexCoord.Distance(new HexCoord(0, 0), new HexCoord(2, -1)) == 2, "Hex distance == 2");
+
+        // 3. BFS reachable excludes Water and occupied tiles
+        engine.LoadStage(0);
+        var sword = engine.Units[0];
+        var reach = engine.GetReachableTiles(sword.Id);
+        AssertTrue(reach.Count > 0, "Sword has reachable tiles");
+        foreach (var c in reach)
+        {
+            AssertTrue(engine.Tiles[c].IsPassable, "Reachable tile must be passable");
+            AssertTrue(engine.GetUnitAt(c) == null, "Reachable tile must be unoccupied");
+        }
+
+        // 4. Archer range 2
+        var archer = engine.Units[2];
+        AssertTrue(archer.Kind == UnitKind.Archer && archer.Rng == 2, "Archer rng == 2");
+        var adjPos = new HexCoord(sword.Pos.Q + 1, sword.Pos.R);
+        // Move archer next to enemy manually via fresh test scenario
+        engine.LoadStage(0);
+        var pArcher = engine.Units[2];
+        var enemy0 = engine.Units[3];
+        pArcher.Pos = new HexCoord(enemy0.Pos.Q - 2, enemy0.Pos.R);
+        var atkIds = engine.GetAttackableUnitIds(pArcher.Id);
+        AssertTrue(atkIds.Contains(enemy0.Id), "Archer hits at distance 2");
+
+        // 5. Combat damage & terrain defense bonus (+1)
+        int beforeHp = enemy0.Hp;
+        var combat = engine.TryAttack(pArcher.Id, enemy0.Id);
+        AssertTrue(combat != null && combat.DamageToDefender == 3, "Plains archer hit deals 3");
+        AssertTrue(combat.CounterDamage == 0, "Melee enemy cannot counter range 2 archer");
+        AssertTrue(enemy0.Hp == beforeHp - 3, "Enemy HP reduced");
+
+        // 6. Forest/Hill gives +1 defense against melee
+        engine.LoadStage(0);
+        var pSword = engine.Units[0];
+        var eSword = engine.Units[3];
+        var forestCoord = SiegeGameEngine.OffsetToAxial(4, 1);
+        AssertTrue(engine.Tiles[forestCoord].DefenseBonus == 1, "Forest grants +1 def");
+        eSword.Pos = forestCoord;
+        pSword.Pos = SiegeGameEngine.OffsetToAxial(3, 1); // adjacent to (4,1)
+        var c2 = engine.TryAttack(pSword.Id, eSword.Id);
+        AssertTrue(c2 != null && c2.DamageToDefender == 3, "Atk 4 - Forest Def 1 == 3");
+        AssertTrue(c2.CounterDamage == 3, "Enemy counter (4-1) - Plains 0 == 3");
+
+        // 7. Capturing citadel triggers Victory when total==1
+        engine.LoadStage(0);
+        var cav = engine.Units[1];
+        var citCoord = SiegeGameEngine.OffsetToAxial(6, 2);
+        var guard = engine.GetUnitAt(citCoord);
+        if (guard != null) guard.Hp = 0; // clear garrison for capture move test
+        cav.Pos = SiegeGameEngine.OffsetToAxial(5, 2);
+        var blocker = engine.GetUnitAt(cav.Pos);
+        if (blocker != null && blocker.Id != cav.Id) blocker.Hp = 0;
+        bool movedCap = engine.TryMoveUnit(cav.Id, citCoord, out bool didCapture);
+        AssertTrue(movedCap && didCapture, "Move onto Citadel captures it");
+        AssertTrue(engine.Outcome == GameOutcome.Victory, "Stage 1 Victory on single citadel capture");
+        AssertTrue(engine.ComputeScore() > 0, "Positive victory score");
+
+        // 8. Eliminating all enemies triggers Victory
+        engine.LoadStage(1);
+        foreach (var u in engine.Units)
+        {
+            if (u.Faction == Faction.Enemy && u.Id != engine.Units[4].Id) u.Hp = 0;
+        }
+        var lastEnemy = engine.Units[4];
+        lastEnemy.Hp = 1;
+        var killer = engine.Units[0];
+        killer.Pos = SiegeGameEngine.OffsetToAxial(4, 1);
+        lastEnemy.Pos = SiegeGameEngine.OffsetToAxial(5, 1);
+        var c3 = engine.TryAttack(killer.Id, lastEnemy.Id);
+        AssertTrue(c3 != null && c3.DefenderDefeated && engine.Outcome == GameOutcome.Victory, "Victory on enemy wipe");
+
+        // 9. Turn limit exceeded triggers Defeat
+        engine.LoadStage(0);
+        for (int t = 0; t < engine.MaxTurns; t++)
+        {
+            if (engine.Outcome != GameOutcome.Ongoing) break;
+            engine.EndPlayerTurn();
+        }
+        AssertTrue(engine.Outcome == GameOutcome.Defeat, "Defeat after exceeding max turns or losing all units");
+
+        // 10. AI acts deterministically on EndPlayerTurn
+        engine.LoadStage(0);
+        int turnBefore = engine.CurrentTurn;
+        engine.EndPlayerTurn();
+        AssertTrue(engine.CurrentTurn == turnBefore + 1, "Turn increments after EndPlayerTurn");
+
+        // 11. ResetStage restores initial state
+        engine.ResetStage();
+        AssertTrue(engine.CurrentTurn == 1 && engine.Outcome == GameOutcome.Ongoing, "ResetStage restores turn 1");
+
+        // 12. FullGameUrl contains utm attribution
+        AssertTrue(SiegeGameEngine.FullGameUrl.Contains("utm_source=itch_io") && SiegeGameEngine.FullGameUrl.Contains("/shop/hexciv"), "FullGameUrl valid");
+    }
+}

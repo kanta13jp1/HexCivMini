@@ -1,0 +1,15 @@
+# HexCiv Mini: 10-Turn Siege
+
+A lightweight Unity WebGL tactical hex-siege mini-game derived from [HexCiv](https://my-web-app-b67f4.web.app/shop/hexciv).
+
+## Features
+- 3 handcrafted hex siege stages (`River Crossing`, `Twin Citadels`, `Siege of Uruk`)
+- 3 unit classes (`Sword`, `Archer`, `Cavalry`) with terrain defense (`Forest`, `Hill`, `Citadel`) and counter-attacks
+- Deterministic AI opponent, procedural 3D hex & unit meshes, synthesized WebGL-safe audio, and zero external asset dependencies
+- Direct funnel link to the full Windows 64-bit edition (`HexCiv`)
+
+## Build & Test (Unity 2022.3.29f1)
+- Run core unit tests:
+  `Unity.exe -batchmode -quit -nographics -projectPath . -executeMethod HexCivMiniBuilder.RunCoreTests`
+- Build optimized WebGL:
+  `Unity.exe -batchmode -quit -nographics -projectPath . -buildTarget WebGL -executeMethod HexCivMiniBuilder.PerformWebGLBuild`
