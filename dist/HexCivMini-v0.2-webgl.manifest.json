@@ -1,0 +1,16 @@
+{
+  "version": "0.2",
+  "generated_at_jst": "2026-12-09T22:41:44+09:00",
+  "zip_file": "HexCivMini-v0.2-webgl.zip",
+  "zip_bytes": 14241185,
+  "uncompressed_bytes": 14412819,
+  "file_count": 17,
+  "sha256": "6fed514fcf49f0aa726a753f99e136461c53195bca3f9e8a9a05bd97f0ae5ddc",
+  "core_tests": "15/15 PASSED",
+  "stages": [
+    "River Crossing",
+    "Twin Citadels",
+    "Siege of Uruk",
+    "Iron Pass"
+  ]
+}

@@ -41,6 +41,7 @@ namespace HexCivMini.Runtime
         private List<int> _attackableCache = new List<int>();
         private bool _isGameStarted;
         private bool _isAiBusy;
+        private HexCoord? _hoveredCoord;
 
         // UI refs
         private GameObject _titlePanel;
@@ -77,11 +78,27 @@ namespace HexCivMini.Runtime
         private void Update()
         {
             UpdateCameraShake();
-            if (!_isGameStarted || _isAiBusy || _engine.Outcome != GameOutcome.Ongoing) return;
+            if (!_isGameStarted)
+            {
+                if (_titlePanel != null && _titlePanel.activeSelf)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha1)) { OnPlayStageClicked(0); return; }
+                    if (Input.GetKeyDown(KeyCode.Alpha2)) { OnPlayStageClicked(1); return; }
+                    if (Input.GetKeyDown(KeyCode.Alpha3)) { OnPlayStageClicked(2); return; }
+                    if (Input.GetKeyDown(KeyCode.Alpha4)) { OnPlayStageClicked(3); return; }
+                }
+                return;
+            }
+            if (_isAiBusy || _engine.Outcome != GameOutcome.Ongoing) return;
 
             if (Input.GetKeyDown(KeyCode.R))
             {
                 OnRetryClicked();
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.Tab))
+            {
+                CycleReadyPlayerUnit();
                 return;
             }
             if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return))
@@ -89,6 +106,8 @@ namespace HexCivMini.Runtime
                 OnEndTurnClicked();
                 return;
             }
+
+            UpdateHoverRaycast();
 
             if (Input.GetMouseButtonDown(0))
             {
@@ -177,6 +196,7 @@ namespace HexCivMini.Runtime
             StopAllCoroutines();
             _isAiBusy = false;
             _selectedUnitId = -1;
+            _hoveredCoord = null;
             _reachableCache.Clear();
             _attackableCache.Clear();
 
@@ -661,7 +681,91 @@ namespace HexCivMini.Runtime
             }
             else
             {
-                _selectionText.text = "Click a BLUE unit -> move to CYAN hex or attack RED enemy";
+                _selectionText.text = "Click a BLUE unit (or press Tab) -> move to CYAN hex or attack RED enemy";
+            }
+            ApplyHoverReadout();
+        }
+
+        private void CycleReadyPlayerUnit()
+        {
+            var ready = new List<UnitState>();
+            for (int i = 0; i < _engine.Units.Count; i++)
+            {
+                var u = _engine.Units[i];
+                if (u.IsAlive && u.Faction == Faction.Player && !u.HasActed) ready.Add(u);
+            }
+            if (ready.Count == 0) return;
+
+            int nextIdx = 0;
+            for (int i = 0; i < ready.Count; i++)
+            {
+                if (ready[i].Id == _selectedUnitId)
+                {
+                    nextIdx = (i + 1) % ready.Count;
+                    break;
+                }
+            }
+            var nextUnit = ready[nextIdx];
+            _selectedUnitId = nextUnit.Id;
+            _reachableCache = _engine.GetReachableTiles(nextUnit.Id);
+            _attackableCache = _engine.GetAttackableUnitIds(nextUnit.Id);
+            _sfx.PlaySelect();
+            SyncAllPositionsAndStates();
+        }
+
+        private void UpdateHoverRaycast()
+        {
+            if (_cam == null || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
+            {
+                if (_hoveredCoord.HasValue)
+                {
+                    _hoveredCoord = null;
+                    RefreshHud();
+                }
+                return;
+            }
+            Ray ray = _cam.ScreenPointToRay(Input.mousePosition);
+            if (Physics.Raycast(ray, out RaycastHit hit, 120f))
+            {
+                var marker = hit.collider.GetComponentInParent<HexTileMarker>();
+                if (marker != null)
+                {
+                    if (!_hoveredCoord.HasValue || _hoveredCoord.Value != marker.Coord)
+                    {
+                        _hoveredCoord = marker.Coord;
+                        RefreshHud();
+                    }
+                    return;
+                }
+            }
+            if (_hoveredCoord.HasValue)
+            {
+                _hoveredCoord = null;
+                RefreshHud();
+            }
+        }
+
+        private void ApplyHoverReadout()
+        {
+            if (!_hoveredCoord.HasValue || _selectionText == null) return;
+            var hc = _hoveredCoord.Value;
+            var sel = _engine.GetUnitById(_selectedUnitId);
+            var hoveredUnit = _engine.GetUnitAt(hc);
+            if (sel != null && hoveredUnit != null && hoveredUnit.Faction == Faction.Enemy && _attackableCache.Contains(hoveredUnit.Id))
+            {
+                var prev = _engine.PreviewCombat(sel.Id, hoveredUnit.Id);
+                if (prev != null)
+                {
+                    int defBonus = _engine.Tiles.TryGetValue(hoveredUnit.Pos, out var dt) ? dt.DefenseBonus : 0;
+                    string koTag = prev.DefenderDefeated ? " [KO!]" : "";
+                    _selectionText.text = $"FORECAST: {sel.Kind} -> {hoveredUnit.Kind} | DMG {prev.DamageToDefender} (DEF +{defBonus}) | CTR {prev.CounterDamage}{koTag}";
+                    return;
+                }
+            }
+            if (sel == null && _engine.Tiles.TryGetValue(hc, out var hTile))
+            {
+                string passStr = hTile.IsPassable ? (hTile.DefenseBonus > 0 ? $"DEF +{hTile.DefenseBonus}" : "Passable") : "Impassable";
+                _selectionText.text = $"TERRAIN: {hTile.Type} ({passStr}) | Click a BLUE unit or press Tab";
             }
         }
 
@@ -765,11 +869,12 @@ namespace HexCivMini.Runtime
             _titlePanel = CreatePanel(canvasGo.transform, "TitlePanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.03f, 0.05f, 0.10f, 0.78f));
             var card = CreatePanel(_titlePanel.transform, "TitleCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-270f, -155f), new Vector2(270f, 155f), new Color(0.08f, 0.12f, 0.22f, 0.96f));
             CreateCenteredText(card.transform, "TitleH1", "HEXCIV MINI", 36, FontStyle.Bold, new Vector2(0f, 102f), new Vector2(500f, 48f), new Color(0.96f, 0.82f, 0.32f));
-            CreateCenteredText(card.transform, "TitleSub", "10-TURN SIEGE  |  TACTICAL HEX WEBGL DEMO", 14, FontStyle.Bold, new Vector2(0f, 62f), new Vector2(500f, 26f), new Color(0.80f, 0.88f, 0.98f));
+            CreateCenteredText(card.transform, "TitleSub", "10-TURN SIEGE v0.2  |  4-STAGE TACTICAL HEX WEBGL", 14, FontStyle.Bold, new Vector2(0f, 62f), new Vector2(500f, 26f), new Color(0.80f, 0.88f, 0.98f));
             CreateCenteredText(card.transform, "TitleRule", "Capture all Golden Citadels before turns expire.\nForest & Hills grant +1 DEF. Archers strike from range 2.", 13, FontStyle.Normal, new Vector2(0f, 16f), new Vector2(480f, 48f), new Color(0.75f, 0.82f, 0.90f));
-            CreateButton(card.transform, "PlayS1", "PLAY STAGE 1", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-150f, -52f), new Vector2(142f, 44f), new Color(0.16f, 0.54f, 0.88f), () => OnPlayStageClicked(0));
-            CreateButton(card.transform, "PlayS2", "STAGE 2", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -52f), new Vector2(120f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(1));
-            CreateButton(card.transform, "PlayS3", "STAGE 3", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(140f, -52f), new Vector2(120f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(2));
+            CreateButton(card.transform, "PlayS1", "STAGE 1", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-186f, -52f), new Vector2(112f, 44f), new Color(0.16f, 0.54f, 0.88f), () => OnPlayStageClicked(0));
+            CreateButton(card.transform, "PlayS2", "STAGE 2", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-62f, -52f), new Vector2(112f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(1));
+            CreateButton(card.transform, "PlayS3", "STAGE 3", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(62f, -52f), new Vector2(112f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(2));
+            CreateButton(card.transform, "PlayS4", "STAGE 4", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(186f, -52f), new Vector2(112f, 44f), new Color(0.18f, 0.56f, 0.44f), () => OnPlayStageClicked(3));
             CreateButton(card.transform, "FullGameTitle", "Full Version: HexCiv (Win 64-bit / 50-Turn Uruk Campaign)", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -112f), new Vector2(440f, 34f), new Color(0.45f, 0.34f, 0.12f), OnOpenFullGameClicked);
 
             // Outcome overlay

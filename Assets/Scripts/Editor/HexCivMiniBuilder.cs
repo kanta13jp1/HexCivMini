@@ -18,7 +18,7 @@ public static class HexCivMiniBuilder
         try
         {
             RunCoreTestsInternal();
-            Debug.Log("[CORE_TESTS_OK] 12/12 PASSED");
+            Debug.Log("[CORE_TESTS_OK] 15/15 PASSED");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
         catch (Exception ex)
@@ -244,5 +244,47 @@ public static class HexCivMiniBuilder
 
         // 12. FullGameUrl contains utm attribution
         AssertTrue(SiegeGameEngine.FullGameUrl.Contains("utm_source=itch_io") && SiegeGameEngine.FullGameUrl.Contains("/shop/hexciv"), "FullGameUrl valid");
+
+        // 13. Stage 4 (Iron Pass) loads with 35 tiles, 2 citadels, 5 player & 6 enemy units on valid unique passable hexes
+        AssertTrue(SiegeGameEngine.StageCount == 4, "StageCount == 4");
+        engine.LoadStage(3);
+        AssertTrue(engine.StageName == "Iron Pass", "Stage 4 name == Iron Pass");
+        AssertTrue(engine.Tiles.Count == 35, "Stage 4 tile count == 35");
+        var citProg = engine.GetCitadelProgress();
+        AssertTrue(citProg.total == 2 && citProg.captured == 0, "Stage 4 has 2 uncaptured citadels");
+        AssertTrue(engine.CountAlive(Faction.Player) == 5, "Stage 4 player units == 5");
+        AssertTrue(engine.CountAlive(Faction.Enemy) == 6, "Stage 4 enemy units == 6");
+        var seenCoords = new System.Collections.Generic.HashSet<HexCoord>();
+        foreach (var u in engine.Units)
+        {
+            AssertTrue(engine.Tiles.TryGetValue(u.Pos, out var ut) && ut.IsPassable, "Stage 4 unit on passable tile");
+            AssertTrue(seenCoords.Add(u.Pos), "Stage 4 unit coordinates are unique");
+        }
+
+        // 14. PreviewCombat accurately predicts melee damage/counter without mutating state and matches TryAttack
+        engine.LoadStage(0);
+        var prevSword = engine.Units[0];
+        var prevEnemy = engine.Units[3];
+        var forestHex = SiegeGameEngine.OffsetToAxial(4, 1);
+        prevEnemy.Pos = forestHex;
+        prevSword.Pos = SiegeGameEngine.OffsetToAxial(3, 1);
+        int swordHpBefore = prevSword.Hp;
+        int enemyHpBefore = prevEnemy.Hp;
+        var preview = engine.PreviewCombat(prevSword.Id, prevEnemy.Id);
+        AssertTrue(preview != null && preview.DamageToDefender == 3 && preview.CounterDamage == 3, "PreviewCombat melee matches forest bonus");
+        AssertTrue(!preview.DefenderDefeated && !preview.AttackerDefeated, "PreviewCombat KO flags accurate");
+        AssertTrue(prevSword.Hp == swordHpBefore && prevEnemy.Hp == enemyHpBefore && !prevSword.HasActed, "PreviewCombat does not mutate state");
+        var actual = engine.TryAttack(prevSword.Id, prevEnemy.Id);
+        AssertTrue(actual != null && actual.DamageToDefender == preview.DamageToDefender && actual.CounterDamage == preview.CounterDamage, "TryAttack matches PreviewCombat");
+
+        // 15. PreviewCombat predicts 0 counter damage for range-2 Archer without mutating state
+        engine.LoadStage(0);
+        var prevArcher = engine.Units[2];
+        var targetEnemy = engine.Units[3];
+        prevArcher.Pos = new HexCoord(targetEnemy.Pos.Q - 2, targetEnemy.Pos.R);
+        int tHpBefore = targetEnemy.Hp;
+        var archPrev = engine.PreviewCombat(prevArcher.Id, targetEnemy.Id);
+        AssertTrue(archPrev != null && archPrev.DamageToDefender == 3 && archPrev.CounterDamage == 0, "PreviewCombat range-2 predicts 0 counter");
+        AssertTrue(targetEnemy.Hp == tHpBefore && !prevArcher.HasActed, "Range-2 PreviewCombat leaves state unchanged");
     }
 }

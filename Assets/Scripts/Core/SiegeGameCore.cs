@@ -160,7 +160,7 @@ namespace HexCivMini.Core
             return new HexCoord(q, row);
         }
 
-        public static int StageCount => 3;
+        public static int StageCount => 4;
 
         public static StageDefinition GetStageDefinition(int index)
         {
@@ -217,31 +217,62 @@ namespace HexCivMini.Core
                 return s;
             }
 
-            var s3 = new StageDefinition { Name = "Siege of Uruk", MaxTurns = 10, Cols = 7, Rows = 5 };
-            for (int r = 0; r < s3.Rows; r++)
+            if (index == 2)
             {
-                for (int c = 0; c < s3.Cols; c++)
+                var s3 = new StageDefinition { Name = "Siege of Uruk", MaxTurns = 10, Cols = 7, Rows = 5 };
+                for (int r = 0; r < s3.Rows; r++)
+                {
+                    for (int c = 0; c < s3.Cols; c++)
+                    {
+                        var h = OffsetToAxial(c, r);
+                        var t = TileType.Plains;
+                        if ((c == 3 && r == 0) || (c == 3 && r == 4)) t = TileType.Mountain;
+                        else if (c == 2 && r == 2) t = TileType.Water;
+                        else if ((c == 3 && r == 1) || (c == 3 && r == 3) || (c == 5 && r == 2)) t = TileType.Hill;
+                        else if ((c == 4 && r == 0) || (c == 4 && r == 4)) t = TileType.Forest;
+                        else if ((c == 6 && r == 0) || (c == 6 && r == 3)) t = TileType.Citadel;
+                        s3.Tiles.Add((h, t));
+                    }
+                }
+                s3.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 1)));
+                s3.Units.Add((Faction.Player, UnitKind.Cavalry, OffsetToAxial(1, 3)));
+                s3.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 1)));
+                s3.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 3)));
+                s3.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 0)));
+                s3.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 3)));
+                s3.Units.Add((Faction.Enemy, UnitKind.Cavalry, OffsetToAxial(4, 2)));
+                s3.Units.Add((Faction.Enemy, UnitKind.Archer, OffsetToAxial(6, 1)));
+                s3.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 3)));
+                return s3;
+            }
+
+            var s4 = new StageDefinition { Name = "Iron Pass", MaxTurns = 10, Cols = 7, Rows = 5 };
+            for (int r = 0; r < s4.Rows; r++)
+            {
+                for (int c = 0; c < s4.Cols; c++)
                 {
                     var h = OffsetToAxial(c, r);
                     var t = TileType.Plains;
-                    if ((c == 3 && r == 0) || (c == 3 && r == 4)) t = TileType.Mountain;
-                    else if (c == 2 && r == 2) t = TileType.Water;
-                    else if ((c == 3 && r == 1) || (c == 3 && r == 3) || (c == 5 && r == 2)) t = TileType.Hill;
-                    else if ((c == 4 && r == 0) || (c == 4 && r == 4)) t = TileType.Forest;
-                    else if ((c == 6 && r == 0) || (c == 6 && r == 3)) t = TileType.Citadel;
-                    s3.Tiles.Add((h, t));
+                    if ((c == 3 && r == 1) || (c == 3 && r == 3)) t = TileType.Mountain;
+                    else if (c == 2 && (r == 0 || r == 4)) t = TileType.Water;
+                    else if (c == 3 && r == 2) t = TileType.Forest;
+                    else if ((c == 4 && r == 0) || (c == 4 && r == 4) || (c == 5 && r == 1) || (c == 5 && r == 3)) t = TileType.Hill;
+                    else if ((c == 6 && r == 1) || (c == 6 && r == 3)) t = TileType.Citadel;
+                    s4.Tiles.Add((h, t));
                 }
             }
-            s3.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 1)));
-            s3.Units.Add((Faction.Player, UnitKind.Cavalry, OffsetToAxial(1, 3)));
-            s3.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 1)));
-            s3.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 3)));
-            s3.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 0)));
-            s3.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 3)));
-            s3.Units.Add((Faction.Enemy, UnitKind.Cavalry, OffsetToAxial(4, 2)));
-            s3.Units.Add((Faction.Enemy, UnitKind.Archer, OffsetToAxial(6, 1)));
-            s3.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 3)));
-            return s3;
+            s4.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 1)));
+            s4.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 3)));
+            s4.Units.Add((Faction.Player, UnitKind.Cavalry, OffsetToAxial(1, 2)));
+            s4.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 2)));
+            s4.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 3)));
+            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 1)));
+            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 3)));
+            s4.Units.Add((Faction.Enemy, UnitKind.Cavalry, OffsetToAxial(4, 2)));
+            s4.Units.Add((Faction.Enemy, UnitKind.Archer, OffsetToAxial(6, 2)));
+            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 1)));
+            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 3)));
+            return s4;
         }
 
         public void LoadStage(int stageIndex)
@@ -395,7 +426,7 @@ namespace HexCivMini.Core
             return true;
         }
 
-        public CombatResult TryAttack(int attackerId, int defenderId)
+        public CombatResult PreviewCombat(int attackerId, int defenderId)
         {
             if (Outcome != GameOutcome.Ongoing) return null;
             var atk = GetUnitById(attackerId);
@@ -407,45 +438,68 @@ namespace HexCivMini.Core
 
             int defTerrain = Tiles.TryGetValue(def.Pos, out var defTile) ? defTile.DefenseBonus : 0;
             int dmg = Math.Max(1, atk.Atk - defTerrain);
-            def.Hp = Math.Max(0, def.Hp - dmg);
-            atk.HasActed = true;
-            atk.HasMoved = true;
+            int defRemainingHp = Math.Max(0, def.Hp - dmg);
+            bool defDefeated = defRemainingHp <= 0;
 
             int counterDmg = 0;
-            if (def.IsAlive && dist <= def.Rng)
+            bool atkDefeated = false;
+            if (!defDefeated && dist <= def.Rng)
             {
                 int atkTerrain = Tiles.TryGetValue(atk.Pos, out var atkTile) ? atkTile.DefenseBonus : 0;
                 counterDmg = Math.Max(1, (def.Atk - 1) - atkTerrain);
-                atk.Hp = Math.Max(0, atk.Hp - counterDmg);
+                atkDefeated = Math.Max(0, atk.Hp - counterDmg) <= 0;
             }
 
-            bool captured = false;
-            if (!def.IsAlive && atk.IsAlive && atk.Rng == 1)
-            {
-                var advanceCoord = def.Pos;
-                atk.Pos = advanceCoord;
-                if (atk.Faction == Faction.Player && Tiles.TryGetValue(advanceCoord, out var capTile) && capTile.Type == TileType.Citadel && !capTile.CitadelCaptured)
-                {
-                    capTile.CitadelCaptured = true;
-                    captured = true;
-                }
-            }
+            bool captured = defDefeated && !atkDefeated && atk.Rng == 1
+                && atk.Faction == Faction.Player
+                && Tiles.TryGetValue(def.Pos, out var capTile)
+                && capTile.Type == TileType.Citadel
+                && !capTile.CitadelCaptured;
 
-            LastEventMessage = captured
-                ? $"{atk.Kind} defeated {def.Kind} and captured the Citadel!"
-                : $"{atk.Faction} {atk.Kind} dealt {dmg} dmg to {def.Kind}" + (counterDmg > 0 ? $" (counter {counterDmg})." : ".");
-
-            EvaluateOutcome(afterPlayerTurnEnd: false);
             return new CombatResult
             {
                 AttackerId = attackerId,
                 DefenderId = defenderId,
                 DamageToDefender = dmg,
                 CounterDamage = counterDmg,
-                DefenderDefeated = !def.IsAlive,
-                AttackerDefeated = !atk.IsAlive,
+                DefenderDefeated = defDefeated,
+                AttackerDefeated = atkDefeated,
                 CapturedCitadel = captured,
             };
+        }
+
+        public CombatResult TryAttack(int attackerId, int defenderId)
+        {
+            var preview = PreviewCombat(attackerId, defenderId);
+            if (preview == null) return null;
+
+            var atk = GetUnitById(attackerId);
+            var def = GetUnitById(defenderId);
+            def.Hp = Math.Max(0, def.Hp - preview.DamageToDefender);
+            atk.HasActed = true;
+            atk.HasMoved = true;
+
+            if (preview.CounterDamage > 0)
+            {
+                atk.Hp = Math.Max(0, atk.Hp - preview.CounterDamage);
+            }
+
+            if (preview.DefenderDefeated && !preview.AttackerDefeated && atk.Rng == 1)
+            {
+                var advanceCoord = def.Pos;
+                atk.Pos = advanceCoord;
+                if (preview.CapturedCitadel && Tiles.TryGetValue(advanceCoord, out var capTile))
+                {
+                    capTile.CitadelCaptured = true;
+                }
+            }
+
+            LastEventMessage = preview.CapturedCitadel
+                ? $"{atk.Kind} defeated {def.Kind} and captured the Citadel!"
+                : $"{atk.Faction} {atk.Kind} dealt {preview.DamageToDefender} dmg to {def.Kind}" + (preview.CounterDamage > 0 ? $" (counter {preview.CounterDamage})." : ".");
+
+            EvaluateOutcome(afterPlayerTurnEnd: false);
+            return preview;
         }
 
         public List<CombatResult> EndPlayerTurn()
