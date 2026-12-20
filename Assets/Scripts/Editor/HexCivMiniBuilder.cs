@@ -18,7 +18,7 @@ public static class HexCivMiniBuilder
         try
         {
             RunCoreTestsInternal();
-            Debug.Log("[CORE_TESTS_OK] 15/15 PASSED");
+            Debug.Log("[CORE_TESTS_OK] 18/18 PASSED");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
         catch (Exception ex)
@@ -246,7 +246,7 @@ public static class HexCivMiniBuilder
         AssertTrue(SiegeGameEngine.FullGameUrl.Contains("utm_source=itch_io") && SiegeGameEngine.FullGameUrl.Contains("/shop/hexciv"), "FullGameUrl valid");
 
         // 13. Stage 4 (Iron Pass) loads with 35 tiles, 2 citadels, 5 player & 6 enemy units on valid unique passable hexes
-        AssertTrue(SiegeGameEngine.StageCount == 4, "StageCount == 4");
+        AssertTrue(SiegeGameEngine.StageCount == 5, "StageCount == 5");
         engine.LoadStage(3);
         AssertTrue(engine.StageName == "Iron Pass", "Stage 4 name == Iron Pass");
         AssertTrue(engine.Tiles.Count == 35, "Stage 4 tile count == 35");
@@ -286,5 +286,59 @@ public static class HexCivMiniBuilder
         var archPrev = engine.PreviewCombat(prevArcher.Id, targetEnemy.Id);
         AssertTrue(archPrev != null && archPrev.DamageToDefender == 3 && archPrev.CounterDamage == 0, "PreviewCombat range-2 predicts 0 counter");
         AssertTrue(targetEnemy.Hp == tHpBefore && !prevArcher.HasActed, "Range-2 PreviewCombat leaves state unchanged");
+
+        // 16. Stage 5 (Sun Bastion) loads with 35 tiles, 2 citadels, 5 player & 6 enemy units on unique passable hexes
+        engine.LoadStage(4);
+        AssertTrue(engine.StageName == "Sun Bastion", "Stage 5 name == Sun Bastion");
+        AssertTrue(engine.Tiles.Count == 35, "Stage 5 tile count == 35");
+        var s5Cit = engine.GetCitadelProgress();
+        AssertTrue(s5Cit.total == 2 && s5Cit.captured == 0, "Stage 5 has 2 uncaptured citadels");
+        AssertTrue(engine.CountAlive(Faction.Player) == 5, "Stage 5 player units == 5");
+        AssertTrue(engine.CountAlive(Faction.Enemy) == 6, "Stage 5 enemy units == 6");
+        var s5Coords = new System.Collections.Generic.HashSet<HexCoord>();
+        foreach (var u in engine.Units)
+        {
+            AssertTrue(engine.Tiles.TryGetValue(u.Pos, out var ut5) && ut5.IsPassable, "Stage 5 unit on passable tile");
+            AssertTrue(s5Coords.Add(u.Pos), "Stage 5 unit coordinates are unique");
+        }
+
+        // 17. UndoLastMove restores non-combat move position & HasMoved flag and clears CanUndoMove
+        engine.LoadStage(0);
+        var uMove = engine.Units[0];
+        var origPos = uMove.Pos;
+        var uReach = engine.GetReachableTiles(uMove.Id);
+        AssertTrue(uReach.Count > 0, "Undo test has reachable hex");
+        var uDest = uReach[0];
+        AssertTrue(!engine.CanUndoMove, "Cannot undo before moving");
+        AssertTrue(engine.TryMoveUnit(uMove.Id, uDest, out bool uCap) && !uCap, "Move succeeds for undo test");
+        AssertTrue(engine.CanUndoMove && uMove.HasMoved && uMove.Pos == uDest, "CanUndoMove true after non-capture move");
+        AssertTrue(engine.UndoLastMove(), "UndoLastMove succeeds");
+        AssertTrue(!engine.CanUndoMove && !uMove.HasMoved && uMove.Pos == origPos, "Unit restored to origin");
+
+        // 18. TryAttack, Citadel capture, and EndPlayerTurn clear CanUndoMove
+        engine.LoadStage(0);
+        var uAtk = engine.Units[0];
+        var uAtkDest = engine.GetReachableTiles(uAtk.Id)[0];
+        AssertTrue(engine.TryMoveUnit(uAtk.Id, uAtkDest, out _) && engine.CanUndoMove, "CanUndoMove true before EndPlayerTurn");
+        engine.EndPlayerTurn();
+        AssertTrue(!engine.CanUndoMove, "EndPlayerTurn clears CanUndoMove");
+
+        engine.LoadStage(0);
+        var uCapUnit = engine.Units[1];
+        var citHex = SiegeGameEngine.OffsetToAxial(6, 2);
+        var gUnit = engine.GetUnitAt(citHex);
+        if (gUnit != null) gUnit.Hp = 0;
+        uCapUnit.Pos = SiegeGameEngine.OffsetToAxial(5, 2);
+        var bUnit = engine.GetUnitAt(uCapUnit.Pos);
+        if (bUnit != null && bUnit.Id != uCapUnit.Id) bUnit.Hp = 0;
+        AssertTrue(engine.TryMoveUnit(uCapUnit.Id, citHex, out bool didCapUndo) && didCapUndo && !engine.CanUndoMove, "Citadel capture clears CanUndoMove");
+
+        engine.LoadStage(0);
+        var aMove = engine.Units[0];
+        var aDest = engine.GetReachableTiles(aMove.Id)[0];
+        AssertTrue(engine.TryMoveUnit(aMove.Id, aDest, out _) && engine.CanUndoMove, "CanUndoMove true before TryAttack");
+        var eNear = engine.Units[3];
+        eNear.Pos = new HexCoord(aMove.Pos.Q + 1, aMove.Pos.R);
+        AssertTrue(engine.TryAttack(aMove.Id, eNear.Id) != null && !engine.CanUndoMove, "TryAttack clears CanUndoMove");
     }
 }

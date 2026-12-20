@@ -154,13 +154,22 @@ namespace HexCivMini.Core
         public GameOutcome Outcome { get; private set; }
         public string LastEventMessage { get; private set; } = string.Empty;
 
+        private int _undoUnitId = -1;
+        private HexCoord _undoFromPos;
+        public bool CanUndoMove => Outcome == GameOutcome.Ongoing && _undoUnitId != -1;
+
+        private void ClearUndo()
+        {
+            _undoUnitId = -1;
+        }
+
         public static HexCoord OffsetToAxial(int col, int row)
         {
             int q = col - (row - (row & 1)) / 2;
             return new HexCoord(q, row);
         }
 
-        public static int StageCount => 4;
+        public static int StageCount => 5;
 
         public static StageDefinition GetStageDefinition(int index)
         {
@@ -246,33 +255,64 @@ namespace HexCivMini.Core
                 return s3;
             }
 
-            var s4 = new StageDefinition { Name = "Iron Pass", MaxTurns = 10, Cols = 7, Rows = 5 };
-            for (int r = 0; r < s4.Rows; r++)
+            if (index == 3)
             {
-                for (int c = 0; c < s4.Cols; c++)
+                var s4 = new StageDefinition { Name = "Iron Pass", MaxTurns = 10, Cols = 7, Rows = 5 };
+                for (int r = 0; r < s4.Rows; r++)
+                {
+                    for (int c = 0; c < s4.Cols; c++)
+                    {
+                        var h = OffsetToAxial(c, r);
+                        var t = TileType.Plains;
+                        if ((c == 3 && r == 1) || (c == 3 && r == 3)) t = TileType.Mountain;
+                        else if (c == 2 && (r == 0 || r == 4)) t = TileType.Water;
+                        else if (c == 3 && r == 2) t = TileType.Forest;
+                        else if ((c == 4 && r == 0) || (c == 4 && r == 4) || (c == 5 && r == 1) || (c == 5 && r == 3)) t = TileType.Hill;
+                        else if ((c == 6 && r == 1) || (c == 6 && r == 3)) t = TileType.Citadel;
+                        s4.Tiles.Add((h, t));
+                    }
+                }
+                s4.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 1)));
+                s4.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 3)));
+                s4.Units.Add((Faction.Player, UnitKind.Cavalry, OffsetToAxial(1, 2)));
+                s4.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 2)));
+                s4.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 3)));
+                s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 1)));
+                s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 3)));
+                s4.Units.Add((Faction.Enemy, UnitKind.Cavalry, OffsetToAxial(4, 2)));
+                s4.Units.Add((Faction.Enemy, UnitKind.Archer, OffsetToAxial(6, 2)));
+                s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 1)));
+                s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 3)));
+                return s4;
+            }
+
+            var s5 = new StageDefinition { Name = "Sun Bastion", MaxTurns = 10, Cols = 7, Rows = 5 };
+            for (int r = 0; r < s5.Rows; r++)
+            {
+                for (int c = 0; c < s5.Cols; c++)
                 {
                     var h = OffsetToAxial(c, r);
                     var t = TileType.Plains;
-                    if ((c == 3 && r == 1) || (c == 3 && r == 3)) t = TileType.Mountain;
-                    else if (c == 2 && (r == 0 || r == 4)) t = TileType.Water;
-                    else if (c == 3 && r == 2) t = TileType.Forest;
-                    else if ((c == 4 && r == 0) || (c == 4 && r == 4) || (c == 5 && r == 1) || (c == 5 && r == 3)) t = TileType.Hill;
-                    else if ((c == 6 && r == 1) || (c == 6 && r == 3)) t = TileType.Citadel;
-                    s4.Tiles.Add((h, t));
+                    if ((c == 3 && r == 0) || (c == 3 && r == 4)) t = TileType.Mountain;
+                    else if (c == 2 && r == 2) t = TileType.Water;
+                    else if ((c == 2 && r == 1) || (c == 2 && r == 3) || (c == 4 && r == 2)) t = TileType.Forest;
+                    else if ((c == 3 && r == 2) || (c == 4 && r == 1) || (c == 4 && r == 3) || (c == 5 && r == 2)) t = TileType.Hill;
+                    else if ((c == 6 && r == 0) || (c == 6 && r == 4)) t = TileType.Citadel;
+                    s5.Tiles.Add((h, t));
                 }
             }
-            s4.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 1)));
-            s4.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 3)));
-            s4.Units.Add((Faction.Player, UnitKind.Cavalry, OffsetToAxial(1, 2)));
-            s4.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 2)));
-            s4.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 3)));
-            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 1)));
-            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 3)));
-            s4.Units.Add((Faction.Enemy, UnitKind.Cavalry, OffsetToAxial(4, 2)));
-            s4.Units.Add((Faction.Enemy, UnitKind.Archer, OffsetToAxial(6, 2)));
-            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 1)));
-            s4.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 3)));
-            return s4;
+            s5.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 0)));
+            s5.Units.Add((Faction.Player, UnitKind.Sword, OffsetToAxial(1, 4)));
+            s5.Units.Add((Faction.Player, UnitKind.Cavalry, OffsetToAxial(1, 2)));
+            s5.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 1)));
+            s5.Units.Add((Faction.Player, UnitKind.Archer, OffsetToAxial(0, 3)));
+            s5.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 0)));
+            s5.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(5, 4)));
+            s5.Units.Add((Faction.Enemy, UnitKind.Cavalry, OffsetToAxial(4, 2)));
+            s5.Units.Add((Faction.Enemy, UnitKind.Archer, OffsetToAxial(5, 2)));
+            s5.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 1)));
+            s5.Units.Add((Faction.Enemy, UnitKind.Sword, OffsetToAxial(6, 3)));
+            return s5;
         }
 
         public void LoadStage(int stageIndex)
@@ -284,6 +324,7 @@ namespace HexCivMini.Core
             MaxTurns = def.MaxTurns;
             CurrentTurn = 1;
             Outcome = GameOutcome.Ongoing;
+            ClearUndo();
             Tiles.Clear();
             Units.Clear();
 
@@ -408,6 +449,7 @@ namespace HexCivMini.Core
             var reachable = GetReachableTiles(unitId);
             if (!reachable.Contains(dest)) return false;
 
+            HexCoord fromPos = unit.Pos;
             unit.Pos = dest;
             unit.HasMoved = true;
 
@@ -423,6 +465,31 @@ namespace HexCivMini.Core
             }
 
             EvaluateOutcome(afterPlayerTurnEnd: false);
+            if (!capturedCitadel && Outcome == GameOutcome.Ongoing && unit.Faction == Faction.Player)
+            {
+                _undoUnitId = unit.Id;
+                _undoFromPos = fromPos;
+            }
+            else
+            {
+                ClearUndo();
+            }
+            return true;
+        }
+
+        public bool UndoLastMove()
+        {
+            if (!CanUndoMove) return false;
+            var unit = GetUnitById(_undoUnitId);
+            if (unit == null || !unit.HasMoved || unit.HasActed || GetUnitAt(_undoFromPos) != null)
+            {
+                ClearUndo();
+                return false;
+            }
+            unit.Pos = _undoFromPos;
+            unit.HasMoved = false;
+            ClearUndo();
+            LastEventMessage = $"Undid {unit.Kind} move to {_undoFromPos}.";
             return true;
         }
 
@@ -472,6 +539,7 @@ namespace HexCivMini.Core
         {
             var preview = PreviewCombat(attackerId, defenderId);
             if (preview == null) return null;
+            ClearUndo();
 
             var atk = GetUnitById(attackerId);
             var def = GetUnitById(defenderId);
@@ -506,6 +574,7 @@ namespace HexCivMini.Core
         {
             var aiCombats = new List<CombatResult>();
             if (Outcome != GameOutcome.Ongoing) return aiCombats;
+            ClearUndo();
 
             var enemies = new List<UnitState>();
             for (int i = 0; i < Units.Count; i++)

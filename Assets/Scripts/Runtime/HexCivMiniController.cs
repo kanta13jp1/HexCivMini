@@ -58,6 +58,7 @@ namespace HexCivMini.Runtime
         private Text _outcomeTitleText;
         private Text _outcomeDetailText;
         private Button _nextStageButton;
+        private Button _undoButton;
 
         private void Awake()
         {
@@ -86,6 +87,7 @@ namespace HexCivMini.Runtime
                     if (Input.GetKeyDown(KeyCode.Alpha2)) { OnPlayStageClicked(1); return; }
                     if (Input.GetKeyDown(KeyCode.Alpha3)) { OnPlayStageClicked(2); return; }
                     if (Input.GetKeyDown(KeyCode.Alpha4)) { OnPlayStageClicked(3); return; }
+                    if (Input.GetKeyDown(KeyCode.Alpha5)) { OnPlayStageClicked(4); return; }
                 }
                 return;
             }
@@ -94,6 +96,11 @@ namespace HexCivMini.Runtime
             if (Input.GetKeyDown(KeyCode.R))
             {
                 OnRetryClicked();
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.Z))
+            {
+                OnUndoMoveClicked();
                 return;
             }
             if (Input.GetKeyDown(KeyCode.Tab))
@@ -673,6 +680,7 @@ namespace HexCivMini.Runtime
             _citadelText.text = $"CITADELS {cap}/{tot}";
             _unitsText.text = $"BLUE {pAlive}  vs  RED {eAlive}";
             _statusBannerText.text = _engine.LastEventMessage;
+            if (_undoButton != null) _undoButton.interactable = _engine.CanUndoMove;
 
             var sel = _engine.GetUnitById(_selectedUnitId);
             if (sel != null)
@@ -810,6 +818,19 @@ namespace HexCivMini.Runtime
             StartStageInternal(_engine.StageIndex, showTitle: false);
         }
 
+        private void OnUndoMoveClicked()
+        {
+            if (!_isGameStarted || _isAiBusy || !_engine.CanUndoMove) return;
+            if (_engine.UndoLastMove())
+            {
+                _selectedUnitId = -1;
+                _reachableCache.Clear();
+                _attackableCache.Clear();
+                _sfx.PlaySelect();
+                SyncAllPositionsAndStates();
+            }
+        }
+
         private void OnTitleClicked()
         {
             _sfx.PlaySelect();
@@ -859,22 +880,25 @@ namespace HexCivMini.Runtime
 
             // Bottom HUD bar
             _hudBottomPanel = CreatePanel(canvasGo.transform, "HudBottom", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(0f, 68f), new Color(0.05f, 0.08f, 0.14f, 0.92f));
-            _statusBannerText = CreateText(_hudBottomPanel.transform, "Banner", "Ready", 14, FontStyle.Bold, TextAnchor.MiddleLeft, new Vector2(16f, 36f), new Vector2(540f, 28f), new Color(0.95f, 0.90f, 0.65f));
-            _selectionText = CreateText(_hudBottomPanel.transform, "Selection", "Select a unit", 13, FontStyle.Normal, TextAnchor.MiddleLeft, new Vector2(16f, 8f), new Vector2(540f, 26f), new Color(0.82f, 0.88f, 0.96f));
+            _statusBannerText = CreateText(_hudBottomPanel.transform, "Banner", "Ready", 14, FontStyle.Bold, TextAnchor.MiddleLeft, new Vector2(16f, 36f), new Vector2(470f, 28f), new Color(0.95f, 0.90f, 0.65f));
+            _selectionText = CreateText(_hudBottomPanel.transform, "Selection", "Select a unit", 13, FontStyle.Normal, TextAnchor.MiddleLeft, new Vector2(16f, 8f), new Vector2(470f, 26f), new Color(0.82f, 0.88f, 0.96f));
+            _undoButton = CreateButton(_hudBottomPanel.transform, "UndoBtn", "UNDO (Z)", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-356f, 0f), new Vector2(88f, 40f), new Color(0.28f, 0.36f, 0.52f), OnUndoMoveClicked);
+            _undoButton.interactable = false;
             CreateButton(_hudBottomPanel.transform, "EndTurnBtn", "END TURN", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-240f, 0f), new Vector2(118f, 40f), new Color(0.16f, 0.52f, 0.86f), OnEndTurnClicked);
             CreateButton(_hudBottomPanel.transform, "RetryBtn", "RETRY", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-128f, 0f), new Vector2(88f, 40f), new Color(0.24f, 0.30f, 0.42f), OnRetryClicked);
             CreateButton(_hudBottomPanel.transform, "TitleBtn", "TITLE", new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-44f, 0f), new Vector2(68f, 40f), new Color(0.18f, 0.22f, 0.32f), OnTitleClicked);
 
             // Title overlay
             _titlePanel = CreatePanel(canvasGo.transform, "TitlePanel", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, new Color(0.03f, 0.05f, 0.10f, 0.78f));
-            var card = CreatePanel(_titlePanel.transform, "TitleCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-270f, -155f), new Vector2(270f, 155f), new Color(0.08f, 0.12f, 0.22f, 0.96f));
-            CreateCenteredText(card.transform, "TitleH1", "HEXCIV MINI", 36, FontStyle.Bold, new Vector2(0f, 102f), new Vector2(500f, 48f), new Color(0.96f, 0.82f, 0.32f));
-            CreateCenteredText(card.transform, "TitleSub", "10-TURN SIEGE v0.2  |  4-STAGE TACTICAL HEX WEBGL", 14, FontStyle.Bold, new Vector2(0f, 62f), new Vector2(500f, 26f), new Color(0.80f, 0.88f, 0.98f));
-            CreateCenteredText(card.transform, "TitleRule", "Capture all Golden Citadels before turns expire.\nForest & Hills grant +1 DEF. Archers strike from range 2.", 13, FontStyle.Normal, new Vector2(0f, 16f), new Vector2(480f, 48f), new Color(0.75f, 0.82f, 0.90f));
-            CreateButton(card.transform, "PlayS1", "STAGE 1", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-186f, -52f), new Vector2(112f, 44f), new Color(0.16f, 0.54f, 0.88f), () => OnPlayStageClicked(0));
-            CreateButton(card.transform, "PlayS2", "STAGE 2", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-62f, -52f), new Vector2(112f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(1));
-            CreateButton(card.transform, "PlayS3", "STAGE 3", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(62f, -52f), new Vector2(112f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(2));
-            CreateButton(card.transform, "PlayS4", "STAGE 4", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(186f, -52f), new Vector2(112f, 44f), new Color(0.18f, 0.56f, 0.44f), () => OnPlayStageClicked(3));
+            var card = CreatePanel(_titlePanel.transform, "TitleCard", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-300f, -155f), new Vector2(300f, 155f), new Color(0.08f, 0.12f, 0.22f, 0.96f));
+            CreateCenteredText(card.transform, "TitleH1", "HEXCIV MINI", 36, FontStyle.Bold, new Vector2(0f, 102f), new Vector2(540f, 48f), new Color(0.96f, 0.82f, 0.32f));
+            CreateCenteredText(card.transform, "TitleSub", "10-TURN SIEGE v0.3  |  5-STAGE TACTICAL HEX WEBGL", 14, FontStyle.Bold, new Vector2(0f, 62f), new Vector2(540f, 26f), new Color(0.80f, 0.88f, 0.98f));
+            CreateCenteredText(card.transform, "TitleRule", "Capture all Golden Citadels before turns expire.\nForest & Hills grant +1 DEF. Archers strike from range 2. Press Z to Undo.", 13, FontStyle.Normal, new Vector2(0f, 16f), new Vector2(540f, 48f), new Color(0.75f, 0.82f, 0.90f));
+            CreateButton(card.transform, "PlayS1", "STAGE 1", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-224f, -52f), new Vector2(104f, 44f), new Color(0.16f, 0.54f, 0.88f), () => OnPlayStageClicked(0));
+            CreateButton(card.transform, "PlayS2", "STAGE 2", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-112f, -52f), new Vector2(104f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(1));
+            CreateButton(card.transform, "PlayS3", "STAGE 3", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -52f), new Vector2(104f, 44f), new Color(0.20f, 0.38f, 0.62f), () => OnPlayStageClicked(2));
+            CreateButton(card.transform, "PlayS4", "STAGE 4", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(112f, -52f), new Vector2(104f, 44f), new Color(0.18f, 0.56f, 0.44f), () => OnPlayStageClicked(3));
+            CreateButton(card.transform, "PlayS5", "STAGE 5", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(224f, -52f), new Vector2(104f, 44f), new Color(0.68f, 0.42f, 0.14f), () => OnPlayStageClicked(4));
             CreateButton(card.transform, "FullGameTitle", "Full Version: HexCiv (Win 64-bit / 50-Turn Uruk Campaign)", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -112f), new Vector2(440f, 34f), new Color(0.45f, 0.34f, 0.12f), OnOpenFullGameClicked);
 
             // Outcome overlay
