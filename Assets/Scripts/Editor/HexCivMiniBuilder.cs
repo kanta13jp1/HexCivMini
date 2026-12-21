@@ -18,7 +18,7 @@ public static class HexCivMiniBuilder
         try
         {
             RunCoreTestsInternal();
-            Debug.Log("[CORE_TESTS_OK] 18/18 PASSED");
+            Debug.Log("[CORE_TESTS_OK] 20/20 PASSED");
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
         catch (Exception ex)
@@ -340,5 +340,24 @@ public static class HexCivMiniBuilder
         var eNear = engine.Units[3];
         eNear.Pos = new HexCoord(aMove.Pos.Q + 1, aMove.Pos.R);
         AssertTrue(engine.TryAttack(aMove.Id, eNear.Id) != null && !engine.CanUndoMove, "TryAttack clears CanUndoMove");
+
+        // 19. Stage 5 (Sun Bastion) reload restores initial unit position, turn, and clears undo state
+        engine.LoadStage(4);
+        var s5Unit = engine.Units[0];
+        var s5Origin = s5Unit.Pos;
+        var s5Reach = engine.GetReachableTiles(s5Unit.Id);
+        AssertTrue(s5Reach.Count > 0 && engine.TryMoveUnit(s5Unit.Id, s5Reach[0], out _), "Stage 5 unit moves for reset test");
+        AssertTrue(engine.CanUndoMove, "Stage 5 CanUndoMove true after move");
+        engine.LoadStage(4);
+        AssertTrue(!engine.CanUndoMove && engine.CurrentTurn == 1 && engine.Units[0].Pos == s5Origin && !engine.Units[0].HasMoved, "Stage 5 reload restores initial state");
+
+        // 20. Double UndoLastMove returns false on second call without mutating restored state
+        engine.LoadStage(0);
+        var dblUnit = engine.Units[0];
+        var dblOrigin = dblUnit.Pos;
+        var dblDest = engine.GetReachableTiles(dblUnit.Id)[0];
+        AssertTrue(engine.TryMoveUnit(dblUnit.Id, dblDest, out _), "Move succeeds for double-undo test");
+        AssertTrue(engine.UndoLastMove(), "First UndoLastMove succeeds");
+        AssertTrue(!engine.UndoLastMove() && dblUnit.Pos == dblOrigin && !dblUnit.HasMoved, "Second UndoLastMove returns false cleanly");
     }
 }
